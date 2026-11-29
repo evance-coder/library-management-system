@@ -1,0 +1,66 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATRON
+  LIBRARIAN
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String
+  role      Role     @default(PATRON)
+  createdAt DateTime @default(now())
+
+  reviews Review[]
+}
+
+model Genre {
+  id          Int     @id @default(autoincrement())
+  name        String  @unique
+  description String?
+
+  books Book[]
+}
+
+model Book {
+  id              Int      @id @default(autoincrement())
+  title           String
+  author          String
+  publishedYear   Int
+  copiesAvailable Int      @default(1)
+  createdAt       DateTime @default(now())
+
+  genreId Int
+  genre   Genre @relation(fields: [genreId], references: [id])
+
+  reviews Review[]
+
+  @@unique([title, author])
+  @@index([genreId])
+}
+
+// Stretch: a Review links one User to one Book.
+model Review {
+  id        Int      @id @default(autoincrement())
+  rating    Int // 1 to 5, validated in the API layer
+  comment   String?
+  createdAt DateTime @default(now())
+
+  bookId Int
+  book   Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // One review per user per book
+  @@unique([bookId, userId])
+  @@index([userId])
+}
