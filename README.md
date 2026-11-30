@@ -43,3 +43,30 @@ Each `Book` stores a `genreId` foreign key with a `@relation` to a single `Genre
 ## Stretch: Prisma vs a document database
 
 The biggest difference I noticed is that relations have to be designed up front. In a document database such as MongoDB, I could have dropped a genre object inside each book and moved on, and the shape of the data could drift over time. In Prisma, I had to decide on tables, keys and relation rules in the schema first, and the database then refused anything that broke them. That felt slower at the start, but it removes a whole class of inconsistent-data bugs later, and reading related data with `include` is explicit and typed instead of something the application has to reassemble by hand.
+
+## API
+
+Run the API with `npm run start:dev` from `api/`. Base URL: `http://localhost:3000`.
+
+Install the packages used by this week's code:
+
+```bash
+npm i @nestjs/config @nestjs/jwt @nestjs/passport @nestjs/mapped-types @nestjs/throttler \
+      passport passport-jwt bcrypt class-validator class-transformer
+npm i -D @types/bcrypt @types/passport-jwt @types/express
+```
+
+After changing the schema, run `npx prisma migrate dev --name add_auth_and_isbn` and `npx prisma db seed`. If your earlier migration already holds books without ISBNs, use `npx prisma migrate reset` in development first.
+
+| Method | Route | Access |
+| --- | --- | --- |
+| POST | `/auth/register` | Public (always creates a PATRON) |
+| POST | `/auth/login` | Public, rate-limited to 5 per minute |
+| GET | `/users/profile` | Any logged-in user |
+| GET | `/genres`, `/genres/:id` | Public |
+| POST, PATCH, DELETE | `/genres`, `/genres/:id` | LIBRARIAN |
+| GET | `/books?genreId=&search=&page=&limit=` | Public |
+| GET | `/books/:id` | Public |
+| POST, PATCH, DELETE | `/books`, `/books/:id` | LIBRARIAN |
+
+Seeded demo accounts (development only, password `Password123!`): `librarian@example.com` and `patron1@example.com`. Import `docs/postman_collection.json` into Postman and run a login request first; it saves the token for the guarded requests.
