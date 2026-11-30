@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import BookCover from '../components/BookCover.jsx';
 import { availabilityText } from '../components/BookCard.jsx';
+import { useReadingList } from '../context/ReadingListContext.jsx';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
 export default function BookDetail() {
   const { id } = useParams();
+  const { addBook, removeBook, hasBook } = useReadingList();
   const [book, setBook] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | not-found | error | success
   const [attempt, setAttempt] = useState(0);
@@ -121,6 +123,18 @@ export default function BookDetail() {
               {availabilityText(book)}
             </dd>
           </dl>
+
+          <div className="detail-actions">
+            {hasBook(book.id) ? (
+              <button type="button" className="btn btn-secondary" onClick={() => removeBook(book.id)}>
+                Remove from reading list
+              </button>
+            ) : (
+              <button type="button" className="btn" onClick={() => addBook(book)}>
+                Add to reading list
+              </button>
+            )}
+          </div>
         </div>
       </article>
     </>
