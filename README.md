@@ -70,3 +70,57 @@ After changing the schema, run `npx prisma migrate dev --name add_auth_and_isbn`
 | POST, PATCH, DELETE | `/books`, `/books/:id` | LIBRARIAN |
 
 Seeded demo accounts (development only, password `Password123!`): `librarian@example.com` and `patron1@example.com`. Import `docs/postman_collection.json` into Postman and run a login request first; it saves the token for the guarded requests.
+
+## Client (React + Vite)
+
+```bash
+cd client
+npm install
+npm run dev        # http://localhost:5173
+```
+
+`client/.env` sets `VITE_API_URL` to the NestJS backend (default `http://localhost:3000`). Start the API first so the catalog can load.
+
+| Route | Page |
+| --- | --- |
+| `/` | `HomePage`: search bar, genre filter, sort control and book grid |
+| `/books/:id` | `BookDetail`: full details for one book |
+
+`HomePage` holds the shared filter state. `SearchBar` waits 400 ms after typing stops before updating the search, and `BookGrid` cancels stale requests when filters change. `GET /books` also accepts `sortBy=title|author` for the sort control.
+
+### State layer (reading list, auth, bookings)
+
+- `ReadingListContext` uses a reducer (`ADD_BOOK`, `REMOVE_BOOK`, `CLEAR_LIST`) and saves the list to `localStorage`. Guests use one list; each logged-in user has their own. When a guest logs in, their list is merged into their account and the guest list is cleared.
+- `AuthContext` keeps the JWT and user in `localStorage` (an expired token counts as logged out). `LoginPage` and `RegisterPage` post to `/auth/login` and `/auth/register`.
+- `ProtectedRoute` sends visitors without a token to `/login`, then back to the page they wanted. `/book-space` is protected.
+- `SpaceBookingPage` is the booking form UI. The API has no bookings endpoint yet, so a valid form shows a summary instead of saving anywhere.
+
+## Borrowing, fines and bookings
+
+Run `npx prisma migrate dev --name add_borrowing_and_bookings` and `npx prisma db seed` after pulling these changes. Optional settings in `api/.env`: `FINE_RATE_PER_DAY` (default 0.50) and `LOAN_DAYS` (default 14).
+
+**Borrow requests**
+
+| Method | Route | Access |
+| --- | --- | --- |
+| POST | `/borrow-requests` with `{ "bookIds": [1, 2] }` | Logged in. Creates one request per book. |
+| GET | `/borrow-requests/mine` | Logged in |
+| GET | `/borrow-requests?status=PENDING` | LIBRARIAN |
+| PATCH | `/borrow-requests/:id` with `{ "status": "APPROVED" }` | LIBRARIAN |
+
+A request moves `PENDING -> APPROVED -> BORROWED -> RETURNED`, or ends as `REJECTED` from `PENDING` or `APPROVED`. Other changes are refused. Marking a request `BORROWED` takes one copy off the shelf and sets the due date (the loan period, or an optional `dueDate`). Marking it `RETURNED` puts the copy back and stores `fineAmount`, worked out by `calculateFine(dueDate, returnDate, ratePerDay)` in `fine-calculator.ts`. Every started 24 hours after the due date counts as one day late. Pass an optional `returnedAt` to record a different return time.
+
+**Bookings**
+
+| Method | Route | Access |
+| --- | --- | --- |
+| GET | `/spaces` | Public |
+| POST | `/bookings` with `{ spaceId, startTime, endTime }` (ISO date-times) | Logged in |
+| GET | `/bookings/mine` | Logged in |
+| GET | `/bookings` | LIBRARIAN |
+
+`POST /bookings` looks for a confirmed booking of the same space that overlaps the requested time (`findFirst` with `startTime < end` and `endTime > start`) and returns `409 Conflict` if one exists. The check and the insert run in one serializable transaction, so two people booking the same slot at the same moment cannot both succeed.
+
+**Tests**: from `api/`, run `npm test -- fine-calculator`.
+
+**Admin pages (React)**: librarians see *Manage requests* (`/admin/borrow-requests`) and *All bookings* (`/admin/bookings`) in the navbar. Patrons submit their reading list from `/reading-list` and follow progress on `/my-activity`.
